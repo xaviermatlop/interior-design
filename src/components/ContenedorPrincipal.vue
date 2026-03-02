@@ -20,7 +20,13 @@
           :key="index"
           class="mueble-arrastrable"
           draggable="true"
-          @dragstart="iniciarArrastre($event, { tipo: item.nombre, modeloUrl: item.archivo })"
+          @dragstart="
+            iniciarArrastre($event, {
+              tipo: item.nombre,
+              modeloUrl: item.archivo,
+              escala: item.escala,
+            })
+          "
         >
           {{ item.icono }} {{ item.nombre }}
         </div>
@@ -39,13 +45,13 @@ import Escena3D from './Escena3D.vue'
 import BarraSuperior from './BarraSuperior.vue' // NUEVO: Importamos tu barra superior
 
 const catalogo = [
-  { nombre: 'Sofá', icono: '🛋️', archivo: '/modelos/Sofa.glb' },
-  { nombre: 'Mesa', icono: '🪟', archivo: '/modelos/Table.glb' },
-  { nombre: 'Silla', icono: '🪑', archivo: '/modelos/silla.glb' },
-  { nombre: 'Planta', icono: '🪴', archivo: '/modelos/planta.glb' },
-  { nombre: 'Inodoro', icono: '🚽', archivo: '/modelos/Toilet.glb' },
-  { nombre: 'Gato', icono: '🐈', archivo: '/modelos/gato.glb' },
-  { nombre: 'Cenicero', icono: '🚬', archivo: '/modelos/cenicero.glb' },
+  { nombre: 'Sofá', icono: '🛋️', archivo: '/modelos/Sofa.glb', escala: 1 },
+  { nombre: 'Mesa', icono: '🪟', archivo: '/modelos/Table.glb', escala: 0.5 },
+  { nombre: 'Silla', icono: '🪑', archivo: '/modelos/silla.glb', escala: 0.2 },
+  { nombre: 'Planta', icono: '🪴', archivo: '/modelos/planta.glb', escala: 1 },
+  { nombre: 'Inodoro', icono: '🚽', archivo: '/modelos/Toilet.glb', escala: 1 },
+  { nombre: 'Gato', icono: '🐈', archivo: '/modelos/gato.glb', escala: 3 },
+  { nombre: 'Cenicero', icono: '🚬', archivo: '/modelos/cenicero.glb', escala: 2 },
 ]
 
 const listaMuebles = ref([])

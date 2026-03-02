@@ -2,7 +2,7 @@
   <header class="barra-superior">
     <h1>Diseñador de Habitaciones 3D</h1>
     <button class="btn-limpiar" @click="emitirLimpiar">
-      <span class="icono-limpiar">🗑️</span> Limpiar Todo
+      <span class="icono-limpiar"></span> Limpiar Todo
     </button>
   </header>
 </template>
@@ -33,16 +33,12 @@ h1 {
   margin: 0;
   font-weight: 600;
   letter-spacing: -0.025em;
-  background: linear-gradient(135deg, var(--color-acento), #84cc16);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
 }
 
 .btn-limpiar {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  background-color: transparent;
   color: var(--color-peligro);
   border: 1px solid var(--color-peligro);
   padding: 0.5rem 1rem;

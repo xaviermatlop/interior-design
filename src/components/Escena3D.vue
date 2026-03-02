@@ -146,13 +146,26 @@ const soltarMueble = (evento) => {
 const dibujarMueble = (mueble) => {
   const loader = new GLTFLoader()
 
-  // Le decimos que cargue la URL que le pasamos desde el menú izquierdo
   loader.load(
     mueble.modeloUrl,
     (gltf) => {
       const modeloReal = gltf.scene
 
       modeloReal.position.set(mueble.posicion.x, 0, mueble.posicion.z)
+
+      if (mueble.escala) {
+        modeloReal.scale.set(mueble.escala, mueble.escala, mueble.escala)
+      }
+      //no entiendo esta parte del codigo absolutamente nada --
+      // 1. Forzamos la actualización de su posición y escala en el mundo 3D
+      modeloReal.updateMatrixWorld(true)
+
+      // 2. Calculamos su "caja envolvente" (Bounding Box) para saber sus medidas exactas
+      const caja = new THREE.Box3().setFromObject(modeloReal)
+
+      // 3. caja.min.y es la parte más baja del modelo.
+      // Al restarlo a la posición Y actual (que era 0), hacemos que repose exactamente en el suelo
+      modeloReal.position.y -= caja.min.y
 
       escena.add(modeloReal)
       cubosEnEscena.push(modeloReal) // Lo guardamos para poder borrarlo o moverlo luego
