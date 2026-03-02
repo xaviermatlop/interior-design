@@ -1,46 +1,34 @@
 <template>
-  <div class="contenedor-principal">
-    <!-- Panel Izquierdo: Lista de muebles y botón -->
-    <div class="panel-lateral">
-      <h2>Catálogo</h2>
-      <p>Arrastra un mueble a la habitación:</p>
+  <div class="layout-general">
+    <BarraSuperior @limpiar-todo="limpiarEscena" />
 
-      <!-- Elementos que podemos arrastrar -->
-      <!-- Pasamos un objeto JSON con la información básica (tamaño en ancho, alto, profundo) -->
-      <div
-        class="mueble-arrastrable"
-        draggable="true"
-        @dragstart="
-          iniciarArrastre($event, { tipo: 'Silla', color: '#ff4c4c', tamaño: [1, 1.5, 1] })
-        "
-      >
-        Silla Roja
-      </div>
-      <div
-        class="mueble-arrastrable"
-        draggable="true"
-        @dragstart="iniciarArrastre($event, { tipo: 'Mesa', color: '#4caf50', tamaño: [3, 1, 2] })"
-      >
-        Mesa Verde
-      </div>
-      <div
-        class="mueble-arrastrable"
-        draggable="true"
-        @dragstart="
-          iniciarArrastre($event, { tipo: 'Sofá', color: '#2196f3', tamaño: [4, 1.5, 2] })
-        "
-      >
-        Sofá Azul
+    <div class="contenedor-principal">
+      <div class="panel-lateral">
+        <h2>Catálogo</h2>
+        <div style="font-size: 0.9em; margin-bottom: 10px; color: #555">
+          <p><strong>Controles:</strong></p>
+          <ul style="padding-left: 20px">
+            <li>Arrastra el mueble a la habitación.</li>
+            <li><strong>Clic y arrastrar:</strong> Mover</li>
+            <li><strong>Clic derecho:</strong> Rotar 90º</li>
+            <li><strong>Doble clic:</strong> Eliminar</li>
+          </ul>
+        </div>
+
+        <div
+          v-for="(item, index) in catalogo"
+          :key="index"
+          class="mueble-arrastrable"
+          draggable="true"
+          @dragstart="iniciarArrastre($event, { tipo: item.nombre, modeloUrl: item.archivo })"
+        >
+          {{ item.icono }} {{ item.nombre }}
+        </div>
       </div>
 
-      <!-- Botón para limpiar todo -->
-      <button class="boton-limpiar" @click="limpiarEscena">🗑️ Limpiar Todo</button>
-    </div>
-
-    <!-- Panel Derecho: El Visor 3D -->
-    <div class="area-escena">
-      <!-- Inyectamos nuestra escena 3D -->
-      <Escena3D :listaMuebles="listaMuebles" @añadir-mueble="añadirMueble" />
+      <div class="area-escena">
+        <Escena3D :listaMuebles="listaMuebles" @añadir-mueble="añadirMueble" />
+      </div>
     </div>
   </div>
 </template>
@@ -48,34 +36,48 @@
 <script setup>
 import { ref } from 'vue'
 import Escena3D from './Escena3D.vue'
+import BarraSuperior from './BarraSuperior.vue' // NUEVO: Importamos tu barra superior
 
-// Esta es la lista que Vue comparte con la escena 3D
+const catalogo = [
+  { nombre: 'Sofá', icono: '🛋️', archivo: '/modelos/Sofa.glb' },
+  { nombre: 'Mesa', icono: '🪟', archivo: '/modelos/Table.glb' },
+  { nombre: 'Silla', icono: '🪑', archivo: '/modelos/silla.glb' },
+  { nombre: 'Planta', icono: '🪴', archivo: '/modelos/planta.glb' },
+  { nombre: 'Inodoro', icono: '🚽', archivo: '/modelos/Toilet.glb' },
+  { nombre: 'Gato', icono: '🐈', archivo: '/modelos/gato.glb' },
+  { nombre: 'Cenicero', icono: '🚬', archivo: '/modelos/cenicero.glb' },
+]
+
 const listaMuebles = ref([])
 
-// 1. Cuando empezamos a arrastrar un mueble, guardamos su información como texto
 const iniciarArrastre = (evento, datosMueble) => {
   evento.dataTransfer.setData('text/plain', JSON.stringify(datosMueble))
 }
 
-// 2. Cuando soltamos el mueble en el 3D, la escena nos avisa y lo guardamos aquí
 const añadirMueble = (nuevoMueble) => {
   listaMuebles.value.push(nuevoMueble)
 }
 
-// 3. Al limpiar, vaciamos la lista. La escena detectará el cambio y vaciará los cubos.
 const limpiarEscena = () => {
   listaMuebles.value = []
 }
 </script>
 
 <style scoped>
-/* Todo el texto de la interfaz será obligatoriamente negro */
-.contenedor-principal {
+/* Contenedor general para poner la barra arriba y el resto abajo */
+.layout-general {
   display: flex;
+  flex-direction: column;
   height: 100vh;
   width: 100vw;
+}
+
+.contenedor-principal {
+  display: flex;
+  flex-grow: 1;
   color: #000000;
   font-family: Arial, sans-serif;
+  overflow: hidden;
 }
 
 .panel-lateral {
@@ -100,21 +102,6 @@ const limpiarEscena = () => {
 
 .mueble-arrastrable:active {
   cursor: grabbing;
-}
-
-.boton-limpiar {
-  margin-top: 30px;
-  padding: 10px;
-  background-color: #e0e0e0;
-  color: #000000; /* Texto siempre negro */
-  border: 2px solid #000000;
-  border-radius: 5px;
-  cursor: pointer;
-  font-weight: bold;
-}
-
-.boton-limpiar:hover {
-  background-color: #d0d0d0;
 }
 
 .area-escena {

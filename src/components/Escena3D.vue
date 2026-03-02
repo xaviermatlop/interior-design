@@ -1,50 +1,51 @@
 <template>
-  <!-- Detectamos que el ratón pasa por encima (dragover) y cuando el usuario suelta el clic (drop) -->
-  <div class="contenedor-3d" ref="contenedorLienzo" @dragover.prevent @drop.prevent="soltarMueble">
-    <!-- Aquí Three.js dibujará el "<canvas>" de forma automática -->
-  </div>
+  <div
+    class="contenedor-3d"
+    ref="contenedorLienzo"
+    @dragover.prevent
+    @drop.prevent="soltarMueble"
+  ></div>
 </template>
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import * as THREE from 'three'
-// Importamos OrbitControls para rotar la cámara con el ratón
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 const props = defineProps({
   listaMuebles: Array,
 })
 
-// Nos permite avisar al padre de que hemos dejado un mueble en el suelo
 const emit = defineEmits(['añadir-mueble'])
-
 const contenedorLienzo = ref(null)
 
-// Variables principales de Three.js
 let escena, camara, renderizador, controles
-let cubosEnEscena = [] // Para saber qué se ha dibujado y poder borrarlo luego
+let cubosEnEscena = []
+
+// --- NUEVO: Variables para interactuar con los muebles ya colocados ---
+let objetoArrastrado = null // Guardará el mueble que estemos moviendo con el clic
+const raycaster = new THREE.Raycaster() // El "láser" para detectar clics
+const raton = new THREE.Vector2() // Coordenadas del ratón
+const planoSuelo = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0) // El suelo imaginario para calcular posiciones
 
 onMounted(() => {
-  // 1. ESCENA: Nuestro mundo 3D
   escena = new THREE.Scene()
-  escena.background = new THREE.Color('#dcdcdc') // Fondo gris claro
+  escena.background = new THREE.Color('#dcdcdc')
 
-  // 2. CÁMARA y TAMAÑO PANTALLA
   const ancho = contenedorLienzo.value.clientWidth
   const alto = contenedorLienzo.value.clientHeight
   camara = new THREE.PerspectiveCamera(60, ancho / alto, 0.1, 1000)
-  camara.position.set(0, 10, 15) // Miramos desde arriba y algo atrás
+  camara.position.set(0, 10, 15)
 
-  // 3. RENDERIZADOR: El motor de gráficos web
   renderizador = new THREE.WebGLRenderer({ antialias: true })
   renderizador.setSize(ancho, alto)
   contenedorLienzo.value.appendChild(renderizador.domElement)
 
-  // 4. CONTROLES: La magia de mirar a tu alrededor con clic izquierdo y arrastrar
   controles = new OrbitControls(camara, renderizador.domElement)
-  controles.enableDamping = true // Hace que girar sea más suavizado
+  controles.enableDamping = true
+  controles.enablePan = false // NUEVO: Desactivamos el movimiento lateral de la cámara para usar el clic derecho para rotar
 
-  // 5. LUCES: Para que los colores brillen
   const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.6)
   escena.add(luzAmbiente)
 
@@ -52,13 +53,18 @@ onMounted(() => {
   luzSol.position.set(5, 10, 5)
   escena.add(luzSol)
 
-  // 6. CREAR HABITACIÓN
   crearHabitacion()
 
-  // 7. ANIMACIÓN INFINITA: Actualiza la escena fotograma a fotograma
+  // --- NUEVO: Escuchamos los clics del ratón en el lienzo 3D ---
+  renderizador.domElement.addEventListener('pointerdown', alPresionarRaton)
+  renderizador.domElement.addEventListener('pointermove', alMoverRaton)
+  window.addEventListener('pointerup', alSoltarRaton)
+  renderizador.domElement.addEventListener('dblclick', alDobleClic) // Doble clic para eliminar
+  renderizador.domElement.addEventListener('contextmenu', alClicDerecho) // Clic derecho para rotar
+
   const animar = () => {
     requestAnimationFrame(animar)
-    controles.update() // ¡Súper importante para que rueden bien los controles!
+    controles.update()
     renderizador.render(escena, camara)
   }
   animar()
@@ -68,15 +74,14 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', ajustarPantalla)
+  window.removeEventListener('pointerup', alSoltarRaton)
   if (renderizador) renderizador.dispose()
 })
 
-// 8. VIGILANDO VUE: Si la lista de muebles del padre cambia (ej. le da a Limpiar Todo)
 watch(
   () => props.listaMuebles,
   (nuevaLista) => {
     if (nuevaLista.length === 0) {
-      // Si la lista está vacía, borramos los cubos manuales que creamos en Three.js
       cubosEnEscena.forEach((cubo) => {
         escena.remove(cubo)
         cubo.geometry.dispose()
@@ -84,7 +89,6 @@ watch(
       })
       cubosEnEscena = []
     } else {
-      // Si entró un mueble, lo renderizamos
       const ultimoMueble = nuevaLista[nuevaLista.length - 1]
       dibujarMueble(ultimoMueble)
     }
@@ -92,81 +96,72 @@ watch(
   { deep: true },
 )
 
-// ---------- FUNCIONES SECUNDARIAS DE LA ESCENA ----------
+// --- FUNCIONES ORIGINALES ---
 
 const crearHabitacion = () => {
-  const colorPared = new THREE.MeshStandardMaterial({ color: '#f5f5dc' }) // Beige
-  const colorMadera = new THREE.MeshStandardMaterial({ color: '#c19a6b' }) // Marrón maderoso
+  const colorPared = new THREE.MeshStandardMaterial({ color: '#f5f5dc' })
+  const colorMadera = new THREE.MeshStandardMaterial({ color: '#c19a6b' })
 
-  // Suelo: Un plano plano tendido
   const geometriaSuelo = new THREE.PlaneGeometry(12, 12)
   const suelo = new THREE.Mesh(geometriaSuelo, colorMadera)
-  suelo.rotation.x = -Math.PI / 2 // Tumbar el plano
+  suelo.rotation.x = -Math.PI / 2
   escena.add(suelo)
 
-  // Pared Fondo (BoxGeometry muy estirada)
   const paredFondo = new THREE.Mesh(new THREE.BoxGeometry(12, 6, 0.5), colorPared)
   paredFondo.position.set(0, 3, -6)
   escena.add(paredFondo)
 
-  // Pared Izquierda
   const paredIzq = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6, 12), colorPared)
   paredIzq.position.set(-6, 3, 0)
   escena.add(paredIzq)
 
-  // Pared Derecha
   const paredDer = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6, 12), colorPared)
   paredDer.position.set(6, 3, 0)
   escena.add(paredDer)
 
-  // Opcional: una cuadrícula superficial para apreciar mejor que esto es 3D
   const cuadricula = new THREE.GridHelper(12, 12)
-  cuadricula.position.y = 0.01 // Lo despegamos 0.01 puntos hacia arriba del suelo para que no tintinee
+  cuadricula.position.y = 0.01
   escena.add(cuadricula)
 }
 
 const soltarMueble = (evento) => {
-  // Leer información arrastrada
   const datosTexto = evento.dataTransfer.getData('text/plain')
   if (!datosTexto) return
 
   const mueble = JSON.parse(datosTexto)
-
-  // Matemáticas para ubicar nuestro ratón sobre el plano 3D
   const rect = contenedorLienzo.value.getBoundingClientRect()
   const xRaton = ((evento.clientX - rect.left) / rect.width) * 2 - 1
   const yRaton = -((evento.clientY - rect.top) / rect.height) * 2 + 1
 
-  // Raycaster lanza un "láser virtual" de la cámara hacia nuestro ratón
   const raycaster = new THREE.Raycaster()
   raycaster.setFromCamera(new THREE.Vector2(xRaton, yRaton), camara)
 
-  // Calculamos en qué punto el láser golpea el "Y=0" (que es donde se asienta el suelo)
-  const sueloImaginario = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
   const interseccion = new THREE.Vector3()
-  raycaster.ray.intersectPlane(sueloImaginario, interseccion)
+  raycaster.ray.intersectPlane(planoSuelo, interseccion)
 
-  // Guardamos las coordenadas en nuestro mueble
   mueble.posicion = { x: interseccion.x, z: interseccion.z }
-
-  // Enviamos esto de vuelta al Padre
   emit('añadir-mueble', mueble)
 }
 
 const dibujarMueble = (mueble) => {
-  // Sacamos el tamaño: ancho, alto, profundo
-  const [ancho, alto, profundo] = mueble.tamaño
+  const loader = new GLTFLoader()
 
-  // Construir el cubo de color que lo representa
-  const geometria = new THREE.BoxGeometry(ancho, alto, profundo)
-  const material = new THREE.MeshStandardMaterial({ color: mueble.color })
-  const cubo = new THREE.Mesh(geometria, material)
+  // Le decimos que cargue la URL que le pasamos desde el menú izquierdo
+  loader.load(
+    mueble.modeloUrl,
+    (gltf) => {
+      const modeloReal = gltf.scene
 
-  // Lo situamos en los ejes X,Y,Z. Y vale la "mitad de su altura" para no verse hundido en el suelo
-  cubo.position.set(mueble.posicion.x, alto / 2, mueble.posicion.z)
+      modeloReal.position.set(mueble.posicion.x, 0, mueble.posicion.z)
 
-  escena.add(cubo)
-  cubosEnEscena.push(cubo) // ¡Lo recordamos para el botón Limpiar Todo!
+      escena.add(modeloReal)
+      cubosEnEscena.push(modeloReal) // Lo guardamos para poder borrarlo o moverlo luego
+    },
+    undefined,
+    (error) => {
+      console.error('Error al cargar el mueble 3D:', error)
+    },
+  )
 }
 
 const ajustarPantalla = () => {
@@ -176,6 +171,97 @@ const ajustarPantalla = () => {
   camara.aspect = ancho / alto
   camara.updateProjectionMatrix()
   renderizador.setSize(ancho, alto)
+}
+
+const obtenerRayoMuebles = (evento) => {
+  const rect = contenedorLienzo.value.getBoundingClientRect()
+  raton.x = ((evento.clientX - rect.left) / rect.width) * 2 - 1
+  raton.y = -((evento.clientY - rect.top) / rect.height) * 2 + 1
+  raycaster.setFromCamera(raton, camara)
+  return raycaster.intersectObjects(cubosEnEscena, true) // Buscamos también dentro del grupo del modelo
+}
+
+const encontrarRaizMueble = (objeto) => {
+  // Subimos por los padres hasta encontrar el grupo principal que metimos en cubosEnEscena
+  let actual = objeto
+  while (actual && !cubosEnEscena.includes(actual)) {
+    actual = actual.parent
+  }
+  return actual
+}
+
+// 1. Iniciar el movimiento al hacer clic izquierdo
+const alPresionarRaton = (evento) => {
+  if (evento.button !== 0) return // Solo clic izquierdo
+  const tocados = obtenerRayoMuebles(evento)
+  if (tocados.length > 0) {
+    const raiz = encontrarRaizMueble(tocados[0].object)
+    if (raiz) {
+      objetoArrastrado = raiz // Guardamos todo el mueble, no solo la pieza que tocamos
+      controles.enabled = false // Bloqueamos la cámara
+    }
+  }
+}
+
+// 2. Arrastrar el mueble por el suelo
+const alMoverRaton = (evento) => {
+  if (!objetoArrastrado) return // Si no estamos arrastrando nada, no hacemos nada
+
+  // Calculamos la posición del ratón sobre el suelo
+  const rect = contenedorLienzo.value.getBoundingClientRect()
+  raton.x = ((evento.clientX - rect.left) / rect.width) * 2 - 1
+  raton.y = -((evento.clientY - rect.top) / rect.height) * 2 + 1
+  raycaster.setFromCamera(raton, camara)
+
+  const interseccion = new THREE.Vector3()
+  raycaster.ray.intersectPlane(planoSuelo, interseccion)
+
+  if (interseccion) {
+    // Actualizamos la posición del mueble
+    objetoArrastrado.position.x = interseccion.x
+    objetoArrastrado.position.z = interseccion.z
+  }
+}
+
+// 3. Soltar el mueble
+const alSoltarRaton = () => {
+  objetoArrastrado = null // Dejamos de arrastrar
+  controles.enabled = true // Volvemos a activar la cámara
+}
+
+// 4. Eliminar mueble con doble clic
+const alDobleClic = (evento) => {
+  const tocados = obtenerRayoMuebles(evento)
+  if (tocados.length > 0) {
+    const raiz = encontrarRaizMueble(tocados[0].object)
+    if (raiz) {
+      escena.remove(raiz) // Lo quitamos del 3D
+      cubosEnEscena = cubosEnEscena.filter((c) => c !== raiz) // Lo quitamos de nuestra lista
+      // Opcional: liberar memoria para todos los hijos
+      raiz.traverse((child) => {
+        if (child.isMesh) {
+          child.geometry.dispose()
+          if (child.material.isMaterial) {
+            child.material.dispose()
+          } else {
+            for (const material of child.material) material.dispose()
+          }
+        }
+      })
+    }
+  }
+}
+
+// 5. Rotar mueble con clic derecho (90 grados)
+const alClicDerecho = (evento) => {
+  evento.preventDefault() // Evita que salga el menú contextual del navegador
+  const tocados = obtenerRayoMuebles(evento)
+  if (tocados.length > 0) {
+    const raiz = encontrarRaizMueble(tocados[0].object)
+    if (raiz) {
+      raiz.rotation.y += Math.PI / 2 // Math.PI / 2 son exactamente 90 grados en radianes
+    }
+  }
 }
 </script>
 
